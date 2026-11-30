@@ -73,6 +73,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(background)
         layout.addView(stopBackground)
         setContentView(layout)
+        if (intent?.getBooleanExtra("from_jarvis_assistant", false) == true) {
+            window.decorView.postDelayed({ listenNow() }, 450)
+        }
     }
 
     private fun listenNow() {
