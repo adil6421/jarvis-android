@@ -17,6 +17,26 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="J.A.R.V.I.S."
         android:allowBackup="false">
+        <service
+            android:name=".JarvisVoiceInteractionService"
+            android:label="J.A.R.V.I.S."
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/voice_interaction_service" />
+        </service>
+        <service
+            android:name=".JarvisVoiceInteractionSessionService"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionSessionService" />
+            </intent-filter>
+        </service>
         <service android:name=".WakeWordService" android:exported="false" android:foregroundServiceType="microphone" />
         <activity
             android:name=".AlarmActivity"
