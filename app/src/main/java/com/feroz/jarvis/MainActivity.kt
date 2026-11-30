@@ -3,6 +3,7 @@ package com.feroz.jarvis
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -23,6 +24,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 33)
+        }
         tts = TextToSpeech(this, this)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
