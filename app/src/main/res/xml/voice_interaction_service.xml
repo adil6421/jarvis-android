@@ -3,3 +3,4 @@
     android:sessionService="com.feroz.jarvis.JarvisVoiceInteractionSessionService"
     android:supportsAssist="true"
     android:supportsLaunchFromKeyguard="false" />
+
