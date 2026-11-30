@@ -51,6 +51,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(title)
         layout.addView(status)
         layout.addView(listen)
+        val background = Button(this).apply {
+            text = "START BACKGROUND JARVIS"
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf("android.permission.RECORD_AUDIO"), 34)
+                    return@setOnClickListener
+                }
+                val serviceIntent = Intent(this@MainActivity, WakeWordService::class.java)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+                respond("Background JARVIS chalu ho gaya. Hey Jarvis boliye.")
+            }
+        }
+        val stopBackground = Button(this).apply {
+            text = "STOP BACKGROUND JARVIS"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, WakeWordService::class.java))
+                respond("Background listening band kar diya.")
+            }
+        }
+        layout.addView(background)
+        layout.addView(stopBackground)
         setContentView(layout)
     }
 
