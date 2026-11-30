@@ -1,13 +1,20 @@
 package com.feroz.jarvis
 
 import android.app.Activity
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -53,7 +60,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try {
             startActivityForResult(intent, 10)
         } catch (_: Exception) {
-            status.text = "Voice recognition available nahi hai."
+            respond("Voice recognition available nahi hai.")
         }
     }
 
@@ -61,7 +68,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != 10) return
         if (resultCode != RESULT_OK) {
-            status.text = "Awaaz samajh nahi aayi. Dobara koshish karein."
+            respond("Awaaz samajh nahi aayi. Dobara koshish karein.")
             return
         }
 
@@ -70,13 +77,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         status.text = "Aapne kaha: $spoken"
 
         val reply = when {
-            spoken.contains("youtube") || spoken.contains("यूट्यूब") -> {
+            spoken.contains("alarm") || spoken.contains("अलार्म") -> scheduleFromVoice(spoken, false)
+            spoken.contains("reminder") || spoken.contains("याद दिला") ||
+                spoken.contains("रिमाइंडर") -> scheduleFromVoice(spoken, true)
+            spoken.contains("youtube") || spoken.contains("यूट्यूब") ->
                 openPackage("com.google.android.youtube", "YouTube")
-            }
             spoken.contains("whatsapp") || spoken.contains("व्हाट्सएप") ||
-                spoken.contains("व्हाट्सऐप") || spoken.contains("वाट्सएप") -> {
+                spoken.contains("व्हाट्सऐप") || spoken.contains("वाट्सएप") ->
                 openPackage("com.whatsapp", "WhatsApp")
-            }
             spoken.contains("camera") || spoken.contains("कैमरा") -> {
                 try {
                     startActivity(Intent("android.media.action.IMAGE_CAPTURE"))
@@ -85,11 +93,69 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Camera open nahi ho paaya."
                 }
             }
-            else -> "Sir, command samajh nahi aayi. YouTube kholo, WhatsApp kholo, ya Camera kholo boliye."
+            else -> "Sir, YouTube kholo, WhatsApp kholo, Camera kholo, ya 7 baje alarm lagao boliye."
+        }
+        respond(reply)
+    }
+
+    private fun scheduleFromVoice(spoken: String, isReminder: Boolean): String {
+        val timeMatch = Regex("(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?").find(spoken)
+        val hindiHourMatch = Regex("(\\d{1,2})\\s*(?:baje|बजे)").find(spoken)
+        val match = timeMatch ?: hindiHourMatch
+        if (match == null) return "Sir, time samajh nahi aaya. Misal ke taur par 7 baje alarm lagao boliye."
+
+        var hour = match.groupValues[1].toIntOrNull() ?: return "Time samajh nahi aaya."
+        val minute = match.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+        if (hour !in 0..23 || minute !in 0..59) return "Sir, sahi time boliye."
+        val afternoon = spoken.contains("pm") || spoken.contains("shaam") ||
+            spoken.contains("शाम") || spoken.contains("raat") || spoken.contains("रात")
+        val morning = spoken.contains("am") || spoken.contains("subah") || spoken.contains("सुबह")
+        if (hour in 1..11 && afternoon) hour += 12
+        if (hour == 12 && morning) hour = 0
+
+        val calendar = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
         }
 
-        status.text = reply
-        tts?.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        val label = if (isReminder) {
+            spoken.replace(Regex("(reminder|रिमाइंडर|याद दिलाना|याद दिला)"), "")
+                .replace(Regex("\\d{1,2}(:\\d{2})?\\s*(am|pm|baje|बजे)?"), "")
+                .trim().ifBlank { "Aapka reminder" }
+        } else "JARVIS Alarm"
+
+        val alarmIntent = Intent(this, AlarmReceiver::class.java).apply {
+            putExtra("label", label)
+            putExtra("isReminder", isReminder)
+        }
+        val pending = PendingIntent.getBroadcast(
+            this, if (isReminder) 202 else 101, alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+            val permissionIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(permissionIntent)
+            return "Sir, exact alarm ki permission allow karein, phir command dobara boliye."
+        }
+
+        alarmManager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(calendar.timeInMillis, pending),
+            pending
+        )
+        val timeText = String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
+        return if (isReminder) "Reminder $timeText ke liye set kar diya." else "Alarm $timeText ke liye set kar diya."
+    }
+
+    private fun respond(message: String) {
+        status.text = message
+        tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
     }
 
     private fun openPackage(packageName: String, appName: String): String {
@@ -107,9 +173,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     override fun onInit(statusCode: Int) {
-        if (statusCode == TextToSpeech.SUCCESS) {
-            tts?.language = Locale("hi", "IN")
-        }
+        if (statusCode == TextToSpeech.SUCCESS) tts?.language = Locale("hi", "IN")
     }
 
     override fun onDestroy() {
