@@ -1,15 +1,12 @@
 package com.feroz.jarvis
 
 import android.app.Activity
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
+import android.provider.AlarmClock
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.widget.Button
@@ -131,30 +128,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .trim().ifBlank { "Aapka reminder" }
         } else "JARVIS Alarm"
 
-        val alarmIntent = Intent(this, AlarmReceiver::class.java).apply {
-            putExtra("label", label)
-            putExtra("isReminder", isReminder)
-        }
-        val pending = PendingIntent.getBroadcast(
-            this, if (isReminder) 202 else 101, alarmIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            val permissionIntent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                data = Uri.parse("package:$packageName")
-            }
-            startActivity(permissionIntent)
-            return "Sir, exact alarm ki permission allow karein, phir command dobara boliye."
-        }
-
-        alarmManager.setAlarmClock(
-            AlarmManager.AlarmClockInfo(calendar.timeInMillis, pending),
-            pending
-        )
         val timeText = String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
-        return if (isReminder) "Reminder $timeText ke liye set kar diya." else "Alarm $timeText ke liye set kar diya."
+        return try {
+            if (isReminder) {
+                val minutesUntil = ((calendar.timeInMillis - System.currentTimeMillis()) / 60000L)
+                    .toInt().coerceAtLeast(1)
+                val timerIntent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                    putExtra(AlarmClock.EXTRA_LENGTH, minutesUntil * 60)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, label)
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                }
+                startActivity(timerIntent)
+                "Reminder ke liye Clock khol diya hai. Wahan Save ya Start dabaiye."
+            } else {
+                val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS Alarm")
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                }
+                startActivity(alarmIntent)
+                "Clock mein $timeText alarm bhar diya hai. Ab Save dabaiye."
+            }
+        } catch (_: Exception) {
+            "Sir, phone ki Clock app nahi khul paayi."
+        }
     }
 
     private fun respond(message: String) {
